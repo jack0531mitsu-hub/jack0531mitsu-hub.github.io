@@ -401,13 +401,14 @@ input,select{font:500 16px/1.3 var(--txt);color:var(--ink);background:var(--card
       <label>引かれる手数料（%）<input id="f-fee" type="number" inputmode="decimal" min="0" max="90" step="1" placeholder="0"></label>
       <label>通勤手当（1日あたり・円）<input id="f-trans" type="number" inputmode="numeric" min="0" step="10" placeholder="0"></label>
     </div>
+    <label class="tent" id="f-fut-row" hidden><input type="checkbox" id="f-fut"><span id="f-fut-l"></span></label>
     <div class="jf-btns">
       <button type="submit" id="f-save" class="btn">追加する</button>
       <button type="button" id="f-cancel" class="btn ghost" hidden>やめる</button>
       <button type="button" id="f-off" class="btn ghost" hidden>一覧から外す</button>
     </div>
     <p id="jf-msg" class="msg" role="alert" hidden></p>
-    <p class="hint">名前と金額だけで登録できます。あとで金額を変えても、記帳済みの分は変わりません。入金日を決めると、「入金」のタブにいつ入るかが出ます。通勤手当は、記帳するときにシフトごとにつける・つけない・金額を変えられます。「完全歩合」にすると、働いた時間は0円で残り、契約などの成果を金額つきで別に記帳できます。金額は成果1件の目安で、記帳するときに変えられます。</p>
+    <p class="hint">名前と金額だけで登録できます。あとで金額を変えても、記帳済みの分は変わりません（今日より後の予定には、変更のときに反映するかを選べます）。入金日を決めると、「入金」のタブにいつ入るかが出ます。通勤手当は、記帳するときにシフトごとにつける・つけない・金額を変えられます。「完全歩合」にすると、働いた時間は0円で残り、契約などの成果を金額つきで別に記帳できます。金額は成果1件の目安で、記帳するときに変えられます。</p>
   </form>
 </section>
 </div>
@@ -861,13 +862,17 @@ function renderJobs(){
   $('jobs').innerHTML=ids.map(id=>{const j=S.jobs[id];return `<div class="jrow${j.off?' off':''}" style="--c:var(${catOf(j)[1]})"><span class="nm"><i></i>${esc(j.n)}</span><span class="jr">${rateLabel(j)}</span><span class="jm">${catOf(j)[0]}・${payLabel(j)}${j.fx?'・扶養の計算に入れない':''}${j.off?'・一覧から外しています':''}</span><button type="button" data-edit="${esc(id)}">変更</button></div>`}).join('');
 }
 
+// 仕事の金額を変えるとき、今日より後の予定（成果は除く）にも反映するかを選ぶ行。金額が変わるときだけ出す
+const futRecs=id=>id?[].concat(...Object.keys(S.months).map(lessonsOf)).filter(l=>l.j===id&&!l.g&&l.d>today()):[];
+const rateChanged=f=>{const j=S.jobs[f.edit];return !!j&&((j.k==='s'?'s':j.k==='c'?'c':'h')!==f.kind||(+j.r||0)!==(+f.rate||0)||(+j.f||0)!==(+f.fee||0))};
+function renderFut(){const f=U.form,n=f.edit&&rateChanged(f)?futRecs(f.edit).length:0;$('f-fut-row').hidden=!n;$('f-fut').checked=f.fut!==false;$('f-fut-l').textContent='今日より後の予定 '+n+'件にも、新しい金額を反映する'}
 function loadForm(){
   const f=U.form,ed=!!f.edit,j=S.jobs[f.edit];
   $('f-name').value=f.name;$('f-rate').value=f.rate;$('f-kind').value=f.kind;$('f-cat').value=f.cat;$('f-pay').value=f.pay;$('f-pd').value=f.pd;$('f-cl').value=f.cl;$('f-pd').disabled=$('f-cl').disabled=f.pay==='day';$('f-fee').value=f.fee;$('f-trans').value=f.trans;
   $('jf-title').textContent=ed?'「'+(j?j.n:'')+'」を変更':'新しく追加';
   $('f-save').textContent=ed?'保存する':'追加する';
   $('f-cancel').hidden=$('f-off').hidden=!ed;
-  $('f-off').textContent=j&&j.off?'一覧に戻す':'一覧から外す';
+  $('f-off').textContent=j&&j.off?'一覧に戻す':'一覧から外す';renderFut();
 }
 function renderTabs(){
   document.querySelectorAll('.view').forEach(v=>{v.hidden=v.dataset.tab!==U.tab});
@@ -1012,7 +1017,9 @@ async function saveJob(){
   if(bad){msg.textContent=bad;msg.hidden=false;return}
   const pay=PAYS.includes(f.pay)?f.pay:'same',pd=pay==='day'?0:Math.round(+f.pd||0),cl=pay==='day'?0:Math.round(+f.cl||0);
   const data={n:name,k:f.kind==='s'?'s':f.kind==='c'?'c':'h',r:rate,f:fee,t:trans,c:CAT[f.cat]?f.cat:'direct',p:pay,pd:pd>=1&&pd<=31?pd:0,cl:cl>=1&&cl<=28?cl:0};
+  const by={};if(f.edit&&f.fut!==false&&rateChanged(f))futRecs(f.edit).forEach(l=>{const a=amountFor(data,l.m);if(a!==l.a)(by[l.ym]||(by[l.ym]={}))[l.id]={a}});
   try{if(f.edit)await write('jobs',f.edit,data);else{data.o=Date.now();await write('jobs',newId(),data)}
+    for(const ym of Object.keys(by).sort())await write('months',ym,{l:by[ym]});
     msg.hidden=true;U.form=blank();loadForm();U.tab='jobs';scrollTo(0,0)}
   catch(e){msg.textContent=errText(e);msg.hidden=false}
   render();
@@ -1081,7 +1088,8 @@ document.addEventListener('click',async e=>{
   render();
 });
 $('jf').addEventListener('submit',e=>{e.preventDefault();saveJob()});
-['name','rate','kind','cat','pay','pd','cl','fee','trans'].forEach(k=>{const el=$('f-'+k),h=()=>{U.form[k]=el.value;if(k==='pay')$('f-pd').disabled=$('f-cl').disabled=el.value==='day'};el.addEventListener('input',h);el.addEventListener('change',h)});
+$('f-fut').addEventListener('change',e=>{U.form.fut=e.target.checked});
+['name','rate','kind','cat','pay','pd','cl','fee','trans'].forEach(k=>{const el=$('f-'+k),h=()=>{U.form[k]=el.value;if(k==='pay')$('f-pd').disabled=$('f-cl').disabled=el.value==='day';renderFut()};el.addEventListener('input',h);el.addEventListener('change',h)});
 $('t-end').addEventListener('change',e=>{if(/^\d\d:\d\d/.test(e.target.value)){U.end=e.target.value.slice(0,5);render()}});
 $('tent').addEventListener('change',e=>{U.tent=e.target.checked;render()});
 $('rep').addEventListener('change',e=>{U.rep=e.target.checked;render()});
