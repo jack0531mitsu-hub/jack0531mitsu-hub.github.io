@@ -99,6 +99,7 @@ input,select{font:500 16px/1.3 var(--txt);color:var(--ink);background:var(--card
 .sel span{font-family:var(--num);color:var(--ink2)}
 .sel button{font-size:12.5px;padding:3px 9px;border:1px solid var(--rule);border-radius:7px;color:var(--ink2)}
 .sel button[data-del],.sel button[data-delq]{color:var(--shu)}
+.sel button[data-mod]{background:var(--ai);border-color:var(--ai);color:#fff;font-weight:700}
 .sel p{flex-basis:100%;margin:0;font-size:12px;color:var(--ink2)}
 </style>
 <section id="daily" class="daily" aria-label="今日と明日" hidden>
@@ -137,7 +138,7 @@ input,select{font:500 16px/1.3 var(--txt);color:var(--ink);background:var(--card
   <div id="selinfo" class="sel" hidden></div>
   <p id="said" class="said bad" role="alert" hidden></p>
   <button type="button" id="open-add" class="btn addbtn">＋ 記帳する</button>
-  <p class="hint" style="margin-top:8px">空いている所か日付を押すと、その日時で記帳できます。色の帯を押すと中身が出ます。斜線の帯は仮のシフトです。</p>
+  <p class="hint" style="margin-top:8px">空いている所か日付を押すと、その日時で記帳できます。色の帯を押すと中身が出て、「修正する」で時間や仕事を直せます。斜線の帯は仮のシフトです。</p>
 </section>
 
 <style>
@@ -495,16 +496,16 @@ input,select{font:500 16px/1.3 var(--txt);color:var(--ink);background:var(--card
     <label class="datepill"><span id="d-label">—</span><input type="date" id="d-in" aria-label="日付を選ぶ"></label>
     <button type="button" id="d-next" aria-label="次の日">›</button>
   </div>
-  <p class="sh-lab">よく入れるシフト（押すとすぐ記帳）</p>
+  <p class="sh-lab" id="lab-pats">よく入れるシフト（押すとすぐ記帳）</p>
   <div id="pats" class="pats"></div>
-  <p class="sh-lab">自分で選ぶ</p>
+  <p class="sh-lab" id="lab-self">自分で選ぶ</p>
   <div class="trow" id="trow">
     <label>開始<input type="time" id="t-in" step="300"></label><span>〜</span>
     <label>終了<input type="time" id="t-end" step="300"></label>
   </div>
   <div id="chips" class="chips"></div>
   <div id="cbox" class="cbox" hidden>
-    <div class="seg" role="group" aria-label="記帳するもの"><button type="button" id="res-off" aria-pressed="true">働いた時間</button><button type="button" id="res-on" aria-pressed="false">成果（契約など）</button></div>
+    <div class="seg" id="res-seg" role="group" aria-label="記帳するもの"><button type="button" id="res-off" aria-pressed="true">働いた時間</button><button type="button" id="res-on" aria-pressed="false">成果（契約など）</button></div>
     <p id="res-hint" class="hint"></p>
     <div id="resf" class="resf" hidden>
       <label>成果の金額（円）<input id="res-amt" type="number" inputmode="numeric" min="0" step="1000" placeholder="80000"></label>
@@ -515,6 +516,7 @@ input,select{font:500 16px/1.3 var(--txt);color:var(--ink);background:var(--card
   <div class="reprow" id="tr-row"><label class="tent"><input type="checkbox" id="tr-on">通勤手当をつける</label><input id="tr-amt" type="number" inputmode="numeric" min="0" step="10" placeholder="円" aria-label="通勤手当の金額（円）" hidden></div>
   <label class="tent"><input type="checkbox" id="tent"><span id="tent-l">仮のシフトとして入れる</span></label>
   <div class="reprow" id="rep-row"><label class="tent"><input type="checkbox" id="rep">毎週くり返す</label><select id="rep-n" aria-label="くり返す回数" hidden><option value="4">4回</option><option value="8">8回</option><option value="12">12回</option><option value="26">26回（半年）</option><option value="52">52回（1年）</option></select></div>
+  <label class="tent" id="all-row" hidden><input type="checkbox" id="all-on"><span id="all-lab"></span></label>
   <div class="sh-foot">
     <p id="calc" class="calc"></p>
     <p id="sh-err" class="said bad" role="alert" style="margin:0" hidden></p>
@@ -547,7 +549,7 @@ const blank=()=>({name:'',rate:'',kind:'h',cat:(document.documentElement.dataset
 // S：保存されているデータ（読むだけ）／U：画面の状態
 const S={jobs:{},months:{},goal:null,fuyo:{},has:{},seen:{},live:{}};
 const TABS=['cal','earn','pay','fuyo','jobs','new','set'];
-const U={tab:'cal',fy:today().slice(0,4),ym:ymOf(today()),wk:mondayOf(today()),mode:'work',date:today(),time:'17:00',end:'18:00',sheet:false,tent:false,rep:false,repN:'8',delq:'',trJob:'~',trOn:false,trAmt:'',res:false,resAmt:'',resPay:'job',resDate:'',resJob:'~',sel:'',job:'',open:{},paidOpen:false,form:blank(),cmin:'',goalOpen:false,goalDraft:'',last:null,err:''};
+const U={tab:'cal',fy:today().slice(0,4),ym:ymOf(today()),wk:mondayOf(today()),mode:'work',date:today(),time:'17:00',end:'18:00',sheet:false,tent:false,rep:false,repN:'8',delq:'',trJob:'~',trOn:false,trAmt:'',edit:'',editAll:false,res:false,resAmt:'',resPay:'job',resDate:'',resJob:'~',sel:'',job:'',open:{},paidOpen:false,form:blank(),cmin:'',goalOpen:false,goalDraft:'',last:null,err:''};
 let db=null,chain=Promise.resolve(),busy=false,timer=0,calRaf=0,fresh='',LOCAL=false,pendingBk=null,wipeAsk=false,dlCap=null;
 
 /*PURE*/
@@ -726,7 +728,7 @@ function renderCal(){
   const si=$('selinfo');let sl=null;
   if(U.sel){const [ym,id]=U.sel.split('|');sl=ls.find(l=>l.ym===ym&&l.id===id)}
   if(sl){const j=S.jobs[sl.j],later=sl.q?[].concat(...Object.keys(S.months).map(lessonsOf)).filter(l=>l.q===sl.q&&l.d>=sl.d).length:0;si.hidden=false;if(fresh===U.sel)fresh='';si.style.setProperty('--c','var('+catOf(j)[1]+')');
-    si.innerHTML=`<b>${esc(j?j.n:'（なくなった仕事）')}</b><span>${dayLabel(sl.d)} ${sl.g?'成果':(sl.nt?'時刻なし':esc(sl.s)+'〜'+toHM(sl.s0+sl.m))+'・'+sl.m+'分'}・¥${yen(sl.a)}${sl.ex?'＋通勤 ¥'+yen(sl.ex):''}${sl.p?'・(仮)':!sl.g&&sl.d>t?'・予定':''}${sl.q?'・毎週':''}${sl.g?'・'+payWhen(sl):''}</span>${sl.g?`<label>入金の予定日<input type="date" data-pd="${esc(U.sel)}" value="${esc(sl.pd)}" aria-label="入金の予定日"></label>${sl.pd?`<button type="button" data-pdx="${esc(U.sel)}">入金日を仕事の設定に戻す</button>`:''}`:''}${sl.p?`<button type="button" data-fix="${esc(U.sel)}">確定にする</button>`:''}${sl.e>0?`<button type="button" data-tr="${esc(U.sel)}|0">通勤手当を外す</button>`:j&&+j.t>0?`<button type="button" data-tr="${esc(U.sel)}|${Math.round(+j.t)}">通勤手当をつける</button>`:''}<button type="button" data-del="${esc(U.sel)}">消す</button>${later>1?`<button type="button" data-delq="${esc(U.sel)}">${U.delq===U.sel?'この先'+later+'件を消す（もう一度押す）':'この先も消す'}</button>`:''}<button type="button" data-unsel="1">閉じる</button>${sl.n?`<p>${esc(sl.n)}</p>`:''}`}
+    si.innerHTML=`<b>${esc(j?j.n:'（なくなった仕事）')}</b><span>${dayLabel(sl.d)} ${sl.g?'成果':(sl.nt?'時刻なし':esc(sl.s)+'〜'+toHM(sl.s0+sl.m))+'・'+sl.m+'分'}・¥${yen(sl.a)}${sl.ex?'＋通勤 ¥'+yen(sl.ex):''}${sl.p?'・(仮)':!sl.g&&sl.d>t?'・予定':''}${sl.q?'・毎週':''}${sl.g?'・'+payWhen(sl):''}</span><button type="button" data-mod="${esc(U.sel)}">修正する</button>${sl.g?`<label>入金の予定日<input type="date" data-pd="${esc(U.sel)}" value="${esc(sl.pd)}" aria-label="入金の予定日"></label>${sl.pd?`<button type="button" data-pdx="${esc(U.sel)}">入金日を仕事の設定に戻す</button>`:''}`:''}${sl.p?`<button type="button" data-fix="${esc(U.sel)}">確定にする</button>`:''}${sl.e>0?`<button type="button" data-tr="${esc(U.sel)}|0">通勤手当を外す</button>`:j&&+j.t>0?`<button type="button" data-tr="${esc(U.sel)}|${Math.round(+j.t)}">通勤手当をつける</button>`:''}<button type="button" data-del="${esc(U.sel)}">消す</button>${later>1?`<button type="button" data-delq="${esc(U.sel)}">${U.delq===U.sel?'この先'+later+'件を消す（もう一度押す）':'この先も消す'}</button>`:''}<button type="button" data-unsel="1">閉じる</button>${sl.n?`<p>${esc(sl.n)}</p>`:''}`}
   else{si.hidden=true;if(U.sel&&S.seen.months&&U.sel!==fresh)U.sel=''}
 }
 
@@ -737,6 +739,11 @@ const resAmount=()=>Math.max(0,Math.min(100000000,Math.round(+U.resAmt||0)));
 const endOf=(start,min)=>toHM(start+min>=1440?0:start+min);
 // このシフトにつける通勤手当（円）。つけないなら 0
 const shiftTr=()=>U.trOn?Math.max(0,Math.min(100000,Math.round(+U.trAmt||0))):0;
+const dayDiff=(a,b)=>{const f=s=>{const [y,m,d]=s.split('-').map(Number);return Date.UTC(y,m-1,d)};return Math.round((f(b)-f(a))/864e5)};
+// 修正中の記録（なければ null）と、同じくり返しのこの先の分（自分をふくむ）
+const editing=()=>{if(!U.edit)return null;const [ym,id]=U.edit.split('|');return lessonsOf(ym).find(l=>l.id===id)||null};
+const seriesFrom=l=>l&&l.q?[].concat(...Object.keys(S.months).map(lessonsOf)).filter(x=>x.q===l.q&&x.d>=l.d):l?[l]:[];
+function shutSheet(){if(U.edit){U.edit='';U.editAll=false;U.tent=false;U.res=false;U.resJob='~'}U.sheet=false;U.err=''}
 const repCount=()=>U.rep?Math.max(1,Math.min(52,Math.round(+U.repN)||1)):1;
 const spanMin=()=>{const a=toMin(U.time);let b=toMin(U.end);if(b===0)b=1440;return a<0||b<0?0:b-a};
 // よく入れるシフト：直近8週間の記録から、同じ仕事・開始・長さの組み合わせを数える。選んだ日と同じ曜日のものを上に出す
@@ -749,10 +756,13 @@ function patterns(){
 }
 // 記帳のシート：カレンダーの空いている所・日付・「＋ 記帳する」から開く
 function renderSheet(){
+  const ed=editing();if(U.edit&&!ed&&S.seen.months){U.edit='';U.editAll=false;U.sheet=false} // 修正中の記録がなくなったら閉じる
   const open=!!U.sheet;$('sheet').hidden=$('scrim').hidden=!open;document.body.style.overflow=open?'hidden':'';
   const sd=$('said');sd.hidden=open||!U.err;sd.textContent=U.err;
   if(!open)return;
-  $('sh-title').textContent=dayLabel(U.date)+' に記帳';
+  $('sh-title').textContent=dayLabel(U.date)+(ed?(ed.g?' の成果を修正':' のシフトを修正'):' に記帳');
+  $('lab-pats').hidden=$('pats').hidden=$('lab-self').hidden=!!ed;$('res-seg').hidden=!!ed;$('chips').hidden=!!(ed&&ed.g);
+  const ser=ed&&!ed.g?seriesFrom(ed):[];$('all-row').hidden=ser.length<2;$('all-on').checked=!!U.editAll;$('all-lab').textContent='この先の毎週分も同じように修正する（全部で'+ser.length+'件）';
   $('d-label').textContent=dayLabel(U.date)+(U.date===today()?'・今日':'');
   if(document.activeElement!==$('d-in'))$('d-in').value=U.date;
   if(document.activeElement!==$('t-in'))$('t-in').value=U.time;
@@ -762,17 +772,17 @@ function renderSheet(){
   $('pats').classList.toggle('busy',busy);
   const cnt={},now=ymOf(today());
   lessonsOf(now).concat(lessonsOf(shiftYM(now,-1))).forEach(l=>cnt[l.j]=(cnt[l.j]||0)+1);
-  const ids=Object.keys(S.jobs).filter(id=>!S.jobs[id].off).sort((a,b)=>(cnt[b]||0)-(cnt[a]||0)||(S.jobs[a].o||0)-(S.jobs[b].o||0));
+  const ids=Object.keys(S.jobs).filter(id=>!S.jobs[id].off||(ed&&ed.j===id)).sort((a,b)=>(cnt[b]||0)-(cnt[a]||0)||(S.jobs[a].o||0)-(S.jobs[b].o||0));
   if(U.job&&S.seen.jobs&&!ids.includes(U.job))U.job='';
   $('chips').innerHTML=ids.length?ids.map(id=>{const j=S.jobs[id];return `<button type="button" class="chip" data-job="${esc(id)}" aria-pressed="${U.job===id}" style="--c:var(${catOf(j)[1]})"><i></i>${esc(j.n)}</button>`}).join(''):(S.seen.jobs?'<p class="empty">まだ仕事がありません。「仕事を増やす」で名前と金額を入れると、ここに並びます。</p>':'');
   const j=S.jobs[U.job],min=spanMin(),rn=repCount();
   if(U.trJob!==U.job){U.trJob=U.job;const t0=j?Math.round(+j.t||0):0;U.trOn=t0>0;U.trAmt=t0>0?String(t0):''} // 仕事を選び直したら、その仕事の通勤手当から始める
-  const trE=shiftTr(),had=j?lessonsOf(ymOf(U.date)).filter(l=>l.j===U.job&&l.d===U.date&&!l.p).reduce((m,l)=>Math.max(m,l.e),0):0;
+  const trE=shiftTr(),had=j?lessonsOf(ymOf(U.date)).filter(l=>l.j===U.job&&l.d===U.date&&!l.p&&!(ed&&l.ym===ed.ym&&l.id===ed.id)).reduce((m,l)=>Math.max(m,l.e),0):0;
   $('tr-on').checked=!!U.trOn;$('tr-amt').hidden=!U.trOn;if(document.activeElement!==$('tr-amt'))$('tr-amt').value=U.trAmt;
   const cj=!!(j&&j.k==='c');
   if(U.resJob!==U.job){U.resJob=U.job;U.res=false;U.resAmt=cj&&netRate(j)>0?String(Math.round(netRate(j))):'';U.resPay='job';U.resDate=''} // 仕事を選び直したら、成果の入力も最初から
-  const rs=cj&&U.res,ra=resAmount(),rdOk=U.resPay!=='date'||isDate(U.resDate);
-  $('cbox').hidden=!cj;$('resf').hidden=!rs;$('trow').hidden=rs;$('tr-row').hidden=rs;$('rep-row').hidden=rs;
+  const rs=ed?ed.g:cj&&U.res,ra=resAmount(),rdOk=U.resPay!=='date'||isDate(U.resDate);
+  $('cbox').hidden=!(cj||rs);$('resf').hidden=!rs;$('trow').hidden=rs;$('tr-row').hidden=rs;$('rep-row').hidden=rs||!!ed;
   $('res-off').setAttribute('aria-pressed',String(!rs));$('res-on').setAttribute('aria-pressed',String(rs));
   $('res-hint').textContent=rs?'契約などの成果を、金額つきで記帳します。入金日は、仕事の設定どおりにするか、日付を自分で決めるかを選べます。':'完全歩合の仕事なので、働いた時間は0円で記帳します。平均時給を出すのに使います。';
   $('res-date-l').hidden=U.resPay!=='date';
@@ -782,12 +792,12 @@ function renderSheet(){
   if(rs){
     $('tr-on').checked=false;$('tent').checked=!!U.tent;
     $('calc').textContent=!(ra>0)?'成果の金額を入れてください。':!rdOk?'入金の予定日を選んでください。':'成果・¥'+yen(ra)+'・'+payWhen({j:U.job,d:U.date,pd:U.resPay==='date'?U.resDate:''})+(U.tent?'（仮）':'');
-    $('sh-add').textContent=U.tent?'見込みの成果として記帳する':'成果を記帳する';
+    $('sh-add').textContent=ed?'修正を保存':U.tent?'見込みの成果として記帳する':'成果を記帳する';
     $('sh-add').disabled=!(ra>0)||!rdOk||busy;
     const er0=$('sh-err');er0.hidden=!U.err;er0.textContent=U.err;return}
-  $('calc').textContent=!j?'仕事を選んでください。':!(min>0)?'終了を開始より後にしてください。':min+'分・¥'+yen(amountFor(j,min))+(cj?'（完全歩合：時間は0円）':'')+(trE>had?'＋通勤手当 ¥'+yen(trE-had):trE>0?'（通勤手当はこの日もう入っています）':'')+(U.tent?'（仮）':'')+(rn>1?'　× '+rn+'回（'+dayLabel(shiftDay(U.date,7*(rn-1)))+'まで）':'');
+  $('calc').textContent=!j?'仕事を選んでください。':!(min>0)?'終了を開始より後にしてください。':min+'分・¥'+yen(ed&&ed.j===U.job&&ed.m===min?ed.a:amountFor(j,min))+(cj?'（完全歩合：時間は0円）':'')+(trE>had?'＋通勤手当 ¥'+yen(trE-had):trE>0?'（通勤手当はこの日もう入っています）':'')+(U.tent?'（仮）':'')+(rn>1?'　× '+rn+'回（'+dayLabel(shiftDay(U.date,7*(rn-1)))+'まで）':'');
   $('tent').checked=!!U.tent;$('rep').checked=!!U.rep;$('rep-n').hidden=!U.rep;if(document.activeElement!==$('rep-n'))$('rep-n').value=U.repN;
-  $('sh-add').textContent=(rn>1?'毎週'+rn+'回、':'')+(U.tent?'仮のシフトとして記帳する':'記帳する');
+  $('sh-add').textContent=ed?(U.editAll&&ser.length>1?'この先'+ser.length+'件の修正を保存':'修正を保存'):(rn>1?'毎週'+rn+'回、':'')+(U.tent?'仮のシフトとして記帳する':'記帳する');
   $('sh-add').disabled=!j||!(min>0)||busy;
   const er=$('sh-err');er.hidden=!U.err;er.textContent=U.err;
 }
@@ -959,6 +969,39 @@ async function addResult(jid,d,amt,pd){
   catch(er){U.err=errText(er)}
   busy=false;render();
 }
+// 記帳済みの記録を修正する。月が変わるときは、新しい月に作ってから元を消す（途中で止まっても記録がなくならない順番）
+// シフト：長さも仕事も同じなら金額はそのまま。変えたら、今の時給で計算し直す。成果：日付・金額・入金日・見込みかどうか
+async function saveEdit(){
+  const cur=editing(),j=S.jobs[U.job];
+  if(!cur){shutSheet();render();return}
+  if(busy)return;
+  const put={},cut={};let key='',i=0;
+  const place=(l,doc,me)=>{const ym=ymOf(doc.d);
+    if(ym===l.ym){(put[ym]||(put[ym]={}))[l.id]=doc;if(me)key=ym+'|'+l.id}
+    else{const nid=newId()+(i++).toString(36),raw=(S.months[l.ym]&&S.months[l.ym].l||{})[l.id]||{};
+      (put[ym]||(put[ym]={}))[nid]=Object.assign({},raw,doc);(cut[l.ym]||(cut[l.ym]={}))[l.id]={x:1};if(me)key=ym+'|'+nid}};
+  if(cur.g){
+    const a=resAmount(),pd=U.resPay==='date'?U.resDate:'';
+    if(!(a>0)){U.err='成果の金額を入れてください。';render();return}
+    if(U.resPay==='date'&&!isDate(pd)){U.err='入金の予定日を選んでください。';render();return}
+    place(cur,{d:U.date,a,pd,p:U.tent?1:0,t:Date.now()},true);
+  }else{
+    if(!j)return;
+    const min=Math.round(spanMin());
+    if(!(min>0&&min<=1440)){U.err='開始と終了を選び直してください。長さは1〜1440分にできます。';render();return}
+    const st=toMin(U.time)>=0?U.time:'',e=shiftTr(),off=dayDiff(cur.d,U.date);
+    for(const l of U.editAll?seriesFrom(cur):[cur]){
+      const me=l.ym===cur.ym&&l.id===cur.id,doc={j:U.job,d:me?U.date:shiftDay(l.d,off),m:min,a:l.j===U.job&&l.m===min?l.a:amountFor(j,min),e,s:st,t:Date.now()};
+      if(me)doc.p=U.tent?1:0;
+      place(l,doc,me)}
+  }
+  busy=true;U.err='';render();
+  try{for(const k of Object.keys(put).sort())await write('months',k,{l:put[k]});
+    for(const k of Object.keys(cut).sort())await write('months',k,{l:cut[k]});
+    fresh=key;U.sel=key;U.sheet=false;U.edit='';U.editAll=false;U.tent=false;U.res=false;U.resJob='~';U.ym=ymOf(U.date);U.wk=mondayOf(U.date)}
+  catch(er){U.err=errText(er)}
+  busy=false;render();
+}
 async function delLesson(ym,id){
   try{await write('months',ym,{l:{[id]:{x:1}}});if(U.last&&U.last.id===id)U.last=null;if(U.sel===ym+'|'+id)U.sel='';U.err=''}catch(e){U.err=errText(e)}
   render();
@@ -977,11 +1020,11 @@ async function saveJob(){
 
 document.addEventListener('click',async e=>{
   const b=e.target.closest('button'),tr=e.target.closest('.track'),dh=e.target.closest('.dh');
-  if(e.target.id==='scrim'){U.sheet=false;U.err='';render();return}
+  if(e.target.id==='scrim'){shutSheet();render();return}
   if(!b&&(tr||dh)){ // カレンダーの空いている所（その時刻から）か日付（時刻はそのまま）を押すと、記帳のシートが開く
     if(tr){const h0=+$('cal').dataset.h0||8,r=tr.getBoundingClientRect(),m=h0*60+(e.clientY-r.top)/r.height*(24-h0)*60,keep=spanMin()>0?spanMin():60;
       U.time=toHM(Math.max(h0*60,Math.min(23*60+30,Math.floor(m/30)*30)));U.end=endOf(toMin(U.time),keep)}
-    U.date=(tr||dh).dataset.day;U.sel='';U.err='';U.sheet=true;U.trJob='~';render();return}
+    U.date=(tr||dh).dataset.day;U.sel='';U.err='';U.sheet=true;U.trJob='~';U.edit='';U.editAll=false;render();return}
   if(!b)return;const d=b.dataset;
   if(d.view!==undefined){if(TABS.includes(d.view)){U.tab=d.view;scrollTo(0,0)}}
   else if(b.id==='prev')U.ym=shiftYM(U.ym,-1);
@@ -1012,9 +1055,14 @@ document.addEventListener('click',async e=>{
   else if(b.id==='res-off')U.res=false;
   else if(b.id==='res-on')U.res=true;
   else if(d.pdx){const [ym,id]=d.pdx.split('|');try{await write('months',ym,{l:{[id]:{pd:''}}});U.err=''}catch(er){U.err=errText(er)}}
-  else if(b.id==='sh-add'){const cj=S.jobs[U.job]&&S.jobs[U.job].k==='c'&&U.res;return cj?addResult(U.job,U.date,resAmount(),U.resPay==='date'?U.resDate:''):addLesson(U.job,U.date,spanMin(),U.time,shiftTr())}
-  else if(b.id==='open-add'){U.sheet=true;U.sel='';U.err='';U.trJob='~'}
-  else if(b.id==='sh-x'){U.sheet=false;U.err=''}
+  else if(b.id==='sh-add'){if(U.edit)return saveEdit();const cj=S.jobs[U.job]&&S.jobs[U.job].k==='c'&&U.res;return cj?addResult(U.job,U.date,resAmount(),U.resPay==='date'?U.resDate:''):addLesson(U.job,U.date,spanMin(),U.time,shiftTr())}
+  else if(b.id==='open-add'){U.sheet=true;U.sel='';U.err='';U.trJob='~';U.edit='';U.editAll=false}
+  else if(d.mod){const [ym,id]=d.mod.split('|'),l=lessonsOf(ym).find(x=>x.id===id); // 記帳済みの記録を、同じシートに入れて開く
+    if(l){U.edit=d.mod;U.editAll=false;U.date=l.d;U.wk=mondayOf(l.d);U.job=l.j;U.trJob=l.j;U.resJob=l.j;U.tent=!!l.p;U.rep=false;U.err='';U.delq='';
+      if(l.g){U.res=true;U.resAmt=String(l.a);U.resPay=l.pd?'date':'job';U.resDate=l.pd}
+      else{U.res=false;if(toMin(l.s)>=0)U.time=l.s;U.end=endOf(toMin(U.time),l.m);U.trOn=l.e>0;U.trAmt=l.e>0?String(l.e):''}
+      U.sheet=true}}
+  else if(b.id==='sh-x')shutSheet();
   else if(d.tr){const [ym,id,v]=d.tr.split('|');try{await write('months',ym,{l:{[id]:{e:Math.max(0,Math.round(+v||0))}}});U.err=''}catch(er){U.err=errText(er)}}
   else if(d.fix){const [ym,id]=d.fix.split('|');try{await write('months',ym,{l:{[id]:{p:0}}});U.err=''}catch(er){U.err=errText(er)}}
   else if(d.paidopen)U.paidOpen=!U.paidOpen;
@@ -1037,6 +1085,7 @@ $('jf').addEventListener('submit',e=>{e.preventDefault();saveJob()});
 $('t-end').addEventListener('change',e=>{if(/^\d\d:\d\d/.test(e.target.value)){U.end=e.target.value.slice(0,5);render()}});
 $('tent').addEventListener('change',e=>{U.tent=e.target.checked;render()});
 $('rep').addEventListener('change',e=>{U.rep=e.target.checked;render()});
+$('all-on').addEventListener('change',e=>{U.editAll=e.target.checked;render()});
 $('tr-on').addEventListener('change',e=>{U.trOn=e.target.checked;if(U.trOn&&!U.trAmt){const j=S.jobs[U.job];U.trAmt=j&&+j.t>0?String(Math.round(+j.t)):''}render()});
 $('tr-amt').addEventListener('input',e=>{U.trAmt=e.target.value;renderSheet()});
 $('rep-n').addEventListener('change',e=>{U.repN=e.target.value;render()});
@@ -1048,7 +1097,7 @@ $('selinfo').addEventListener('change',async e=>{const k=e.target.dataset&&e.tar
 $('bk-in').addEventListener('change',async e=>{const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;
   let r;try{r=readBackup(await f.text())}catch(_){r={err:'ファイルを読めませんでした。'}}
   if(r.err){pendingBk=null;setMsg(r.err)}else{pendingBk=r;setMsg('')}render()});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&U.sheet){U.sheet=false;U.err='';render()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&U.sheet){shutSheet();render()}});
 $('goal-in').addEventListener('input',e=>{U.goalDraft=e.target.value});
 // 扶養の設定：変えたらすぐ保存する
 const fyMsg=t=>{$('fy-msg').textContent=t;$('fy-msg').hidden=!t};
